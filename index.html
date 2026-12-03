@@ -105,21 +105,6 @@
   h1 { font-size: clamp(30px, 3.4vw, 46px); font-weight: 800; letter-spacing: -.01em;
        margin: 0; line-height: 1.1; }
 
-  /* data loader (top right) */
-  details.data { position: relative; font-size: 14px; flex: none; }
-  details.data summary { list-style: none; cursor: pointer; border: 1px solid var(--line);
-                         border-radius: 16px; padding: 6px 14px; color: var(--soft); }
-  details.data summary::-webkit-details-marker { display: none; }
-  details.data summary:hover { background: #f4f4f4; }
-  details.data .panel { position: absolute; right: 0; top: calc(100% + 8px); width: 360px;
-                        background: #fff; border: 1px solid var(--line); border-radius: 8px;
-                        box-shadow: 0 8px 24px rgba(0,0,0,.12); padding: 18px;
-                        z-index: 40; display: grid; gap: 14px; }
-  .panel label { display: grid; gap: 5px; font-weight: 700; }
-  .panel input { font: inherit; font-weight: 400; font-size: 13px; }
-  .panel .status { font-size: 13px; color: var(--soft); }
-  .panel .hint { color: var(--muted); font-size: 12.5px; line-height: 1.5; }
-  .panel code { font-size: 12px; background: #f2f2f2; padding: 0 3px; border-radius: 3px; }
 
   /* ---------- top-level tiles (Domain) ---------- */
   /* Each tile is as wide as the longest word in its label, so labels wrap
@@ -748,29 +733,6 @@
       <a href="#/taxonomy" data-page="taxonomy">Taxonomy</a>
       <a href="#/about" data-page="about">About</a>
     </div>
-    <details class="data" id="dataPanel">
-      <summary>Data files</summary>
-      <div class="panel">
-        <div class="status" id="status">Loading browser.tsv…</div>
-        <div class="hint">The site loads <code>browser.tsv</code> and the <code>images</code> folder
-          from its own folder. Opened by double-clicking <code>index.html</code> instead of from a web
-          address, browsers only let it use the copy of <code>browser.tsv</code> saved inside it; run
-          <code>refresh_site.py</code> to update that copy. To try a different file, choose it here.</div>
-        <label>Collection TSV <span class="hint">(optional)</span>
-          <input id="tsv" type="file" accept=".tsv,.txt"></label>
-        <label>Images folder <span class="hint">(optional)</span>
-          <input id="images" type="file" accept="image/*" webkitdirectory directory multiple></label>
-        <label>Hierarchy file <span class="hint">(optional)</span>
-          <input id="hierarchy" type="file" accept=".tsv,.txt"></label>
-        <div class="hint">
-          One row per instrument. The first column (<code>item</code>) names it;
-          <code>description</code>, <code>link</code> and <code>image</code> fill the
-          card. Columns headed <code>facet: Name</code> become filters: Domain is the
-          top row, Process of Analysis the pills, and every other facet a dropdown.
-          Rows without an image get a placeholder.
-        </div>
-      </div>
-    </details>
   </nav>
 
   <header class="top">
@@ -1530,7 +1492,6 @@ const VIEWS = [
 // ------------------------------------------------------------------
 let rows = [];
 let headers = [];
-let imageMap = new Map();
 let hierarchy = new Map();       // facet label -> Map(flat value -> full path)
 const selected = new Map();      // facet header -> chosen value (path)
 let view = loadView();           // "compact", "tiles", "list" or "carousel"
@@ -1568,11 +1529,11 @@ const el = (tag, cls, text) => {
 };
 
 // ------------------------------------------------------------------
-// Loading files: browser.tsv and the images folder are picked up from
-// the site's own folder. The Data files panel can swap in others.
+// Loading: browser.tsv and the images folder are read from the site's
+// own folder (or, opened straight from disk, the copy saved in this page).
 // ------------------------------------------------------------------
 let autoLoaded = false;     // the automatic attempt has finished
-let dataSource = "";        // where the rows came from, for the status line
+let dataSource = "";        // where the rows came from
 const SAVED_COPY = "the copy saved in index.html";
 
 async function autoLoad() {
@@ -1589,45 +1550,16 @@ async function autoLoad() {
   autoLoaded = true;
   if (text != null && !rows.length) {
     parseTSV(text);
-    checkImages();
+    console.info(`Loaded ${rows.length} instruments from ${dataSource}.` +
+      (dataSource === SAVED_COPY ? " (Edited browser.tsv? Run refresh_site.py to update this copy.)" : ""));
     if (page === "search" && search.query) search.query = "";   // run it now that rows exist
   } else if (!rows.length) {
     const note = $("loadingNote");
-    if (note) note.innerHTML = "Couldn't find <strong>browser.tsv</strong> next to this page. Open <strong>Data files</strong> to choose the collection TSV.";
-    if (page === "browse" || page === "visualizations") $("dataPanel").open = true;
+    if (note) note.innerHTML = "Couldn't find <strong>browser.tsv</strong> next to this page.";
   }
   render();
 }
 
-$("tsv").addEventListener("change", async e => {
-  const file = e.target.files[0];
-  if (!file) return;
-  parseTSV(await file.text());
-  dataSource = file.name;
-  checkImages();
-  $("dataPanel").open = false;
-  render();
-});
-
-$("images").addEventListener("change", e => {
-  imageMap.clear();
-  for (const file of e.target.files) {
-    const url = URL.createObjectURL(file);
-    imageMap.set(file.webkitRelativePath, url);
-    imageMap.set(file.name, url);
-  }
-  checkImages();
-  render();
-});
-
-$("hierarchy").addEventListener("change", async e => {
-  const file = e.target.files[0];
-  if (!file) return;
-  hierarchy = parseHierarchy(await file.text());
-  selected.clear();
-  buildTileStyles();
-  render();
-});
 
 function parseTSV(text) {
   const lines = text.replace(/^﻿/, "").split(/\r?\n/).filter(x => x.trim());
@@ -1762,9 +1694,8 @@ function codeFor(name, used) {
   return code;
 }
 
-// Where to look for a row's image, in order: the images folder next to
-// index.html first, then a folder chosen under Data files (if any). A web
-// address in the image column is used as is. If none load, a placeholder shows.
+// Where to look for a row's image: the images folder next to index.html.
+// A web address in the image column is used as is. If none load, a placeholder shows.
 // The name is read forgivingly: stray quotes or spaces, a full path to the
 // file, "images/" in front, and .jpg written for a .jpeg file (or the reverse).
 function imageSources(value) {
@@ -1779,10 +1710,7 @@ function imageSources(value) {
   const swap = name.replace(/\.(jpe?g)$/i, (m, ext) => ext.toLowerCase() === "jpg" ? ".jpeg" : ".jpg");
   if (swap !== name) spellings.push(swap);
   const enc = n => "images/" + encodeURIComponent(n);
-  const out = [...new Set(spellings)].map(enc);
-  const picked = imageMap.get(value) || imageMap.get(name) || imageMap.get(name.normalize("NFC"));
-  if (picked) out.push(picked);
-  return out;
+  return [...new Set(spellings)].map(enc);
 }
 
 const noun = n => `${n} ${n === 1 ? LAYOUT.noun[0] : LAYOUT.noun[1]}`;
@@ -1807,7 +1735,6 @@ function updatePageTint() {
 }
 
 function render() {
-  renderStatus();
   updatePageTint();
   if (page !== "browse") { renderOtherPage(); return; }
   const loaded = rows.length > 0;
@@ -1821,43 +1748,6 @@ function render() {
   renderResults();
 }
 
-function renderStatus() {
-  if (!rows.length) return;
-  let text = `${noun(rows.length)} · ${facetHeaders().length} facets`;
-  if (dataSource) text += ` · from ${dataSource}`;
-  if (headers.includes(COL.image)) {
-    const named = rows.filter(r => r[COL.image]).length;
-    if (imageCheck.done) text += ` · ${imageCheck.found} of ${named} images found`;
-  }
-  if (dataSource === SAVED_COPY)
-    text += ". Edited browser.tsv? Run refresh_site.py, or view the site from its web address, to see your changes.";
-  $("status").textContent = text;
-}
-
-// Check which named images actually load (for the status line only).
-const imageCheck = { done: false, found: 0 };
-function checkImages() {
-  const named = rows.filter(r => r[COL.image]);
-  Object.assign(imageCheck, { done: false, found: 0 });
-  if (!named.length) { imageCheck.done = true; renderStatus(); return; }
-  const tryLoad = src => new Promise(resolve => {
-    const img = new Image();
-    img.onload = () => resolve(true);
-    img.onerror = () => resolve(false);
-    img.src = src;
-  });
-  const found = async value => {
-    for (const src of imageSources(value)) if (await tryLoad(src)) return true;
-    return false;
-  };
-  const values = [...new Set(named.map(r => r[COL.image]))];
-  Promise.all(values.map(found)).then(ok => {
-    const okSet = new Set(values.filter((_, i) => ok[i]));
-    imageCheck.found = named.filter(r => okSet.has(r[COL.image])).length;
-    imageCheck.done = true;
-    renderStatus();
-  });
-}
 
 let titleToken = 0;   // changes whenever the title text changes
 function renderTitle() {
@@ -3299,7 +3189,7 @@ function renderVizPage() {
   }
   if (!rows.length) {
     untip();
-    $("viz").replaceChildren(el("p", "notice", autoLoaded ? "Couldn't find browser.tsv. Open Data files and choose your collection TSV to see the visualizations." : "Loading the collection…"));
+    $("viz").replaceChildren(el("p", "notice", autoLoaded ? "Couldn't find browser.tsv next to this page." : "Loading the collection…"));
     return;
   }
   renderViz(rows);
@@ -4413,7 +4303,6 @@ function route() {
   document.querySelector("header.top").hidden = page === "home";
   $("subhead").hidden = page !== "browse";
   if (page !== "home") stopVisions();
-  if ((page === "browse" || page === "visualizations") && autoLoaded && !rows.length) $("dataPanel").open = true;
   document.querySelectorAll(".topnav .links a").forEach(a => {
     if (a.dataset.page === page) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
@@ -4536,7 +4425,7 @@ function renderTaxonomy() {
     `The collection is classified along ${TAXONOMY.length} facets, each answering one question about a ` +
     `predictive instrument. Click any value in the map to see what it means, or scroll for every definition.`));
   if (!rows.length)
-    box.appendChild(el("p", "note", "Load the collection under Data files to see how many instruments carry each value."));
+    box.appendChild(el("p", "note", autoLoaded ? "Couldn't find browser.tsv, so the shares of the collection aren't shown." : "Loading the collection…"));
 
   const isTileFacet = tf => taxLabel(tf).toLowerCase() === (LAYOUT.tiles || "").toLowerCase();
   const total = rows.length;
