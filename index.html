@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Survey of Predictive Instruments</title>
+<!-- Gowun Batang (Google Fonts): Regular and Bold -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&display=swap">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%94%AE%3C/text%3E%3C/svg%3E">
 <style>
   :root {
@@ -15,8 +19,8 @@
     --pill-hover: #dddddd;
     --pill-on: #3e3e3e;
     --accent: #1473e6;
-    font-family: "Adobe Clean", "Source Sans 3", "Source Sans Pro", -apple-system,
-                 BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --font: "Gowun Batang", Georgia, serif;   /* Gowun Batang everywhere (Georgia until it loads) */
+    font-family: var(--font);
     color: var(--ink);
   }
   * { box-sizing: border-box; }
@@ -33,6 +37,7 @@
   @media (prefers-reduced-motion: reduce) { .to-top { transition: none; } }
   body { margin: 0; background: #fff; transition: background-color 1.8s ease-in-out; }   /* a slow fade into the domain tint */
   button { font: inherit; color: inherit; }
+  input, select, textarea, code, kbd, pre { font-family: var(--font); }
   .wrap { max-width: 1480px; margin: 0 auto; padding: 0 clamp(20px, 5vw, 100px); }
 
   /* ---------- header ---------- */
@@ -58,7 +63,7 @@
       linear-gradient(var(--lock), var(--lock)) bottom left / 3px 20px no-repeat,
       linear-gradient(var(--lock), var(--lock)) bottom right / 20px 3px no-repeat,
       linear-gradient(var(--lock), var(--lock)) bottom right / 3px 20px no-repeat; }
-  .fx-flag { font: 700 11px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .14em;
+  .fx-flag { font: 700 11px/1 var(--font); letter-spacing: .14em;
              color: #fff; background: #d33a3a; padding: 4px 7px; border-radius: 3px; }
   .fx-chip { font-weight: 700; font-size: 13px; color: #1a7f45; background: #e3f5e9;
              padding: 5px 10px; border-radius: 999px; }
@@ -226,7 +231,7 @@
                animation: orb-flash .9s ease-in forwards; }
   .orb-flash.out { animation: orb-flash-out .6s ease-out forwards; }
   .home-quote { max-width: 640px; margin: 40px auto 0; padding: 0 10px; }
-  .home-quote blockquote { margin: 0; font-family: Georgia, "Times New Roman", serif;
+  .home-quote blockquote { margin: 0; font-family: var(--font);
                            font-style: italic; font-size: clamp(18px, 1.6vw, 22px);
                            line-height: 1.55; color: #3a3a3a; position: relative; }
   .home-quote blockquote::before { content: "“"; position: absolute; left: -30px; top: -18px;
@@ -574,7 +579,7 @@
   .sky .cline { fill: none; stroke: #aab4ff; stroke-opacity: .26; stroke-width: 1; transition: stroke-opacity .2s; }
   .sky .cline.lit { stroke-opacity: .9; stroke-width: 1.6; }
   .sky.focusing .cline { stroke-opacity: .08; }
-  .sky .sky-band { font: 700 13px/1 system-ui, sans-serif; letter-spacing: .04em; opacity: .9; }
+  .sky .sky-band { font: 700 13px/1 var(--font); letter-spacing: .04em; opacity: .9; }
   .sky .sky-band-line { stroke: #aab4ff; stroke-opacity: .14; stroke-dasharray: 2 5; }
   /* description clusters */
   .sky .cl-region { fill: var(--cl); fill-opacity: .06; stroke: var(--cl); stroke-opacity: .5;
@@ -584,7 +589,7 @@
   .sky .cl-region.on { fill-opacity: .18; stroke-opacity: 1; stroke-width: 2; stroke-dasharray: none; }
   .sky.focusing .cl-region:not(.on) { opacity: .14; }
   .sky .cl-badge { cursor: pointer; }
-  .sky .cl-badge text { font: 700 10.5px/1 system-ui, sans-serif; fill: #14152e; pointer-events: none; }
+  .sky .cl-badge text { font: 700 10.5px/1 var(--font); fill: #14152e; pointer-events: none; }
   .sky .cl-badge circle { stroke: #0b0c24; stroke-width: 1.5; }
   .sky .cl-badge.on circle { stroke: #fff; stroke-width: 2; }
   .sky.focusing .cl-badge:not(.on) { opacity: .25; }
@@ -3186,16 +3191,13 @@ const isViz = v => Object.prototype.hasOwnProperty.call(VIZ, v);
 
 // Which visualization the page shows; its address names it.
 const VIZ_SLUGS = { matrix: "ladder", clustering: "constellation" };
-let vizView = (() => {
-  try { const v = localStorage.getItem("pi-viz"); return isViz(v) ? v : "ladder"; } catch (e) { return "ladder"; }
-})();
+let vizView = "ladder";   // the page opens on the Autonomy Matrix unless its address names another tab
 
 function renderVizPage() {
   if (page !== "visualizations") return;
   setPageTitle("Visualizations");
   const slug = (location.hash.match(/^#\/visualizations\/(\w+)/) || [])[1];
-  if (VIZ_SLUGS[slug]) vizView = VIZ_SLUGS[slug];
-  try { localStorage.setItem("pi-viz", vizView); } catch (e) {}
+  vizView = VIZ_SLUGS[slug] || "ladder";
   const tabs = $("vizTabs");
   tabs.replaceChildren();
   for (const [s, id] of Object.entries(VIZ_SLUGS)) {
